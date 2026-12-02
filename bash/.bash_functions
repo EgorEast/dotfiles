@@ -19,12 +19,15 @@ npm() {
 }
 
 y() {
+  local tmpfile
   tmpfile=$(mktemp -t yazi-cwd.XXXXXX)
   yazi --cwd-file="$tmpfile" "$@"
-  if [[ -f $tmpfile ]]; then
-    cd "$(cat "$tmpfile")" || return
-    rm "$tmpfile"
+  local cwd
+  cwd=$(command cat -- "$tmpfile")
+  if [[ -n "$cwd" && "$cwd" != "$PWD" ]]; then
+    cd "$cwd" || return
   fi
+  rm -f "$tmpfile"
 }
 
 pj() {
