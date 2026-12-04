@@ -284,14 +284,20 @@ export default Plugin.define({
     // project with its own .opencode/profiles is self-governing anyway — its
     // local profiles are what gets applied there, so offering the global
     // ones in the palette would only duplicate/confuse.
-    if (
+    // A project may ship its own profile plugin + profiles. The global plugin
+    // must not register duplicate commands/pins there, but it MUST still run
+    // the session.created auto-apply: `opencode acp` loads only this global
+    // plugin (the project copy is not loaded), so yielding the auto-apply left
+    // ACP-created sessions on the provider default (observed GLM-5.4 while the
+    // active profile primary was GLM-5.3-flash).
+    const projectProfilesDir = path.join(ctx.location.directory, ".opencode", "profiles")
+    const hasProjectProfile =
       (await pathExists(path.join(ctx.location.directory, ".opencode", "plugins", "profile"))) ||
-      (await pathExists(path.join(ctx.location.directory, ".opencode", "profiles")))
-    ) {
-      return
-    }
-
-    const profilesDir = path.join(PLUGIN_DIR, "..", "..", "profiles")
+      (await pathExists(projectProfilesDir))
+    const profilesDir =
+      hasProjectProfile && (await pathExists(projectProfilesDir))
+        ? projectProfilesDir
+        : path.join(PLUGIN_DIR, "..", "..", "profiles")
     // Project-local agent definitions win; the global agents directory
     // (~/.config/opencode/agents) is the fallback source of truth — same
     // PLUGIN_DIR-relative resolution as profilesDir.
@@ -347,6 +353,53 @@ export default Plugin.define({
       } catch (error) {
         warn(`profile "${DEFAULT_PROFILE}" (default) could not be loaded: ${toMessage(error)} — starting with defaults`)
       }
+    }
+
+    // The persisted name may not exist in this project's profiles dir; fall
+    // back to the default so the auto-apply still has a primary to apply.
+    if (!activeProfile) {
+      try {
+        activeProfile = await loadProfile(profilesDir, DEFAULT_PROFILE)
+        activeProfileName = DEFAULT_PROFILE
+        activeIsDefault = true
+      } catch (error) {
+        warn(`profile "${DEFAULT_PROFILE}" (fallback) could not be loaded: ${toMessage(error)}`)
+      }
+    }
+
+    // Auto-apply the active profile's primary to every NEW top-level session
+    // (file header, point 6). Fires exactly once per session — at creation —
+    // so a session's live model stays fully user-owned afterwards. Subagent
+    // sessions (parentID set) keep their frontmatter/registry pins and are
+    // skipped. Registered before the project-local early return: ACP sessions
+    // only load this global plugin, so it must always run here.
+    const eventController = new AbortController()
+    void (async () => {
+      try {
+        for await (const event of ctx.event.subscribe({ signal: eventController.signal })) {
+          if (event.type !== "session.created") continue
+          const data = event.data
+          if (!data || typeof data.sessionID !== "string") continue
+          if (data.parentID) continue
+          if (!activeProfile) continue
+          try {
+            await ctx.session.switchModel({ sessionID: data.sessionID, model: activeProfile.primary })
+          } catch (error) {
+            warn(`could not apply primary ${formatRef(activeProfile.primary)} to new session: ${toMessage(error)}`)
+          }
+        }
+      } catch (error) {
+        // An aborted subscription is the hot-reload/restart path — not an error.
+        if (!eventController.signal.aborted) {
+          warn(`profile: event subscription ended: ${toMessage(error)}`)
+        }
+      }
+    })()
+
+    // Projects with their own profile setup own command/pin registration; the
+    // global plugin only keeps the auto-apply subscription above.
+    if (hasProjectProfile) {
+      return () => eventController.abort()
     }
 
     // Failover is mounted before the registry transform so a persisted overlay
@@ -567,35 +620,6 @@ export default Plugin.define({
         },
       })
     })
-
-    // Auto-apply the active profile's primary to every NEW top-level session
-    // (file header, point 6). Fires exactly once per session — at creation —
-    // so a session's live model stays fully user-owned afterwards (TUI
-    // /models or in-session tool switches are never overwritten). Subagent
-    // sessions (parentID set) are skipped: their models come from the
-    // frontmatter/registry pins, not the primary.
-    const eventController = new AbortController()
-    void (async () => {
-      try {
-        for await (const event of ctx.event.subscribe({ signal: eventController.signal })) {
-          if (event.type !== "session.created") continue
-          const data = event.data
-          if (!data || typeof data.sessionID !== "string") continue
-          if (data.parentID) continue
-          if (!activeProfile) continue
-          try {
-            await ctx.session.switchModel({ sessionID: data.sessionID, model: activeProfile.primary })
-          } catch (error) {
-            warn(`could not apply primary ${formatRef(activeProfile.primary)} to new session: ${toMessage(error)}`)
-          }
-        }
-      } catch (error) {
-        // An aborted subscription is the hot-reload/restart path — not an error.
-        if (!eventController.signal.aborted) {
-          warn(`profile: event subscription ended: ${toMessage(error)}`)
-        }
-      }
-    })()
 
     // Failover cleanup (TTL timer, agent transforms, retry hook) plus the
     // event subscription are handed to the SDK so a hot-reload of this plugin
