@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+# SPDX-FileCopyrightText: 2026 egoreast
+#
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""import-oc-session — attach an existing (terminal-made) OpenCode session
+to a Matrix thread of the opencode-chat-bridge bot.
+
+How it works (bridge internals, src/connector-base.ts getOrCreateSession):
+on the FIRST message of a thread after a bridge restart the bridge creates
+an ACP client with cwd = its per-thread cache workspace and resumes the
+stored session ONLY IF store.cwd === realpath(cache workspace) and the
+backend matches. Therefore this script rewrites a store entry's sessionId
+and sets cwd to the canonical cache workspace of that thread (NOT the repo
+path — a repo cwd would silently disable resume and the bridge would
+create a fresh session). The resumed session keeps its own project
+context from OpenCode storage, so work against the repo still happens;
+new sessions of that thread keep using the cache workspace as before.
+
+Live alternative without any store editing: in the Matrix thread run
+/p  (list projects) → /p <n>  → /s <n>  — the built-in session picker
+attaches any saved session to the current thread immediately.
+
+Usage:
+  import-oc-session list <repo-path>
+      List OpenCode sessions for the project at <repo-path>.
+
+  import-oc-session import [--yes] [--dry-run] [--store <path>]
+      Interactive: pick a repo, pick one of its OpenCode sessions, pick a
+      bridge thread entry (matrix store), rewrite sessionId (+ canonical
+      cwd) of that entry, optionally restart the bridge service.
+
+Flags:
+  --yes         skip confirmation prompts (except service restart)
+  --dry-run     show what would change, write nothing
+  --store PATH  override session store path
+                (default: ~/programs/opencode-chat-bridge/.opencode/chat-sessions.json)
+
+Exit codes: 0 ok, 1 user error / aborted, 2 unexpected failure.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+BRIDGE_DIR = os.path.expanduser("~/programs/opencode-chat-bridge")
+DEFAULT_STORE = os.path.join(BRIDGE_DIR, ".opencode", "chat-sessions.json")
+AGENTS_MD = os.path.join(BRIDGE_DIR, "AGENTS.md")
+BRIDGE_UNIT = "opencode-chat-bridge.service"
+CONNECTOR = "matrix"
+SESSION_BASE = os.path.expanduser("~/.cache/opencode-chat-bridge/sessions")
+
+
+def die(message: str, code: int = 1) -> None:
+    print(f"error: {message}", file=sys.stderr)
+    raise SystemExit(code)
+
+
+def info(message: str) -> None:
+    print(message)
+
+
+# ---------------------------------------------------------------------------
+# opencode session listing
+# ---------------------------------------------------------------------------
+
+def list_opencode_sessions(repo_path: str) -> list[dict]:
+    repo_path = os.path.realpath(repo_path)
+    if not os.path.isdir(repo_path):
+        die(f"repo path does not exist: {repo_path}")
+    try:
+        proc = subprocess.run(
+            ["opencode", "session", "list"],
+            cwd=repo_path,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+    except (OSError, subprocess.TimeoutExpired) as err:
+        die(f"failed to run `opencode session list` in {repo_path}: {err}", 2)
+    if proc.returncode != 0:
+        die(f"`opencode session list` failed in {repo_path}:\n{proc.stderr.strip()}", 2)
+
+    sessions = []
+    for line in proc.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) >= 1 and parts[0].startswith("ses_"):
+            sessions.append(
+                {
+                    "sessionId": parts[0],
+                    "title": parts[1] if len(parts) > 1 else "",
+                    "date": parts[2] if len(parts) > 2 else "",
+                }
+            )
+    if not sessions:
+        die(f"no OpenCode sessions found for {repo_path}")
+    return sessions
+
+
+def verify_session_exists(session_id: str, repo_path: str) -> bool:
+    """Best-effort check that the session id really belongs to the repo."""
+    sessions = list_opencode_sessions(repo_path)
+    return any(s["sessionId"] == session_id for s in sessions)
+
+
+# ---------------------------------------------------------------------------
+# bridge session store
+# ---------------------------------------------------------------------------
+
+def load_store(store_path: str) -> dict:
+    if not os.path.exists(store_path):
+        die(f"session store not found: {store_path}\n"
+            "hint: send the bot a message in a thread first, then retry")
+    try:
+        with open(store_path, "r", encoding="utf-8") as fh:
+            store = json.load(fh)
+    except json.JSONDecodeError as err:
+        die(f"session store is not valid JSON: {store_path}: {err}", 2)
+    if store.get("version") != 1 or not isinstance(store.get("sessions"), list):
+        die(f"unexpected session store format in {store_path} "
+            "(expected {version:1, sessions:[...]})", 2)
+    required = {"connector", "threadId", "sessionId", "cwd", "backendId", "updatedAt"}
+    for entry in store["sessions"]:
+        missing = required - set(entry)
+        if missing:
+            die(f"session store entry missing fields {sorted(missing)}: {entry}", 2)
+    if not store["sessions"]:
+        die("session store has no entries — send the bot a message in a "
+            "thread first, then retry")
+    return store
+
+
+def canonical_workspace(thread_id: str, connector: str = CONNECTOR) -> str:
+    """Recompute the bridge's per-thread workspace path.
+
+    Mirrors getSessionDir() in src/session-utils.ts: sanitize to [A-Za-z0-9_-],
+    keep a <=120 char prefix, append a 12-hex sha256 suffix when sanitized
+    differs from the raw id. The bridge resumes a session only when the store
+    cwd equals fs.realpath() of this directory.
+    """
+    sanitized = re.sub(r"[^a-zA-Z0-9_-]", "_", thread_id)
+    prefix = sanitized[:120] or "thread"
+    if sanitized != thread_id or sanitized != prefix:
+        digest = hashlib.sha256(thread_id.encode()).hexdigest()[:12]
+        prefix = f"{prefix}-{digest}"
+    session_dir = os.path.join(SESSION_BASE, connector, prefix)
+    return os.path.realpath(session_dir)
+
+
+def backup_store(store_path: str) -> str:
+    backup = f"{store_path}.bak-{time.strftime('%Y%m%d-%H%M%S')}"
+    shutil.copy2(store_path, backup)
+    return backup
+
+
+def write_store(store_path: str, store: dict) -> None:
+    tmp = f"{store_path}.tmp-{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(store, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, store_path)
+
+
+# ---------------------------------------------------------------------------
+# project map from the bridge AGENTS.md
+# ---------------------------------------------------------------------------
+
+def parse_project_map() -> list[tuple[str, str]]:
+    """Parse the project table from the bridge AGENTS.md (name, path)."""
+    if not os.path.exists(AGENTS_MD):
+        return []
+    projects = []
+    pattern = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`")
+    try:
+        with open(AGENTS_MD, "r", encoding="utf-8") as fh:
+            for line in fh:
+                match = pattern.match(line.strip())
+                if match and os.path.isdir(match.group(2)):
+                    projects.append((match.group(1), match.group(2)))
+    except OSError:
+        return []
+    return projects
+
+
+# ---------------------------------------------------------------------------
+# interactive helpers
+# ---------------------------------------------------------------------------
+
+def ask_choice(prompt: str, count: int, allow_empty: bool = False) -> int:
+    while True:
+        raw = input(prompt).strip()
+        if allow_empty and raw == "":
+            return 0
+        if raw.isdigit() and 1 <= int(raw) <= count:
+            return int(raw)
+        print(f"  enter a number 1..{count}" + (" or empty to cancel" if allow_empty else ""))
+
+
+def ask_yes_no(prompt: str, default: bool, assume_yes: bool) -> bool:
+    if assume_yes:
+        return True
+    suffix = " [Y/n] " if default else " [y/N] "
+    raw = input(prompt + suffix).strip().lower()
+    if raw == "":
+        return default
+    return raw in ("y", "yes", "д", "да")
+
+
+# ---------------------------------------------------------------------------
+# commands
+# ---------------------------------------------------------------------------
+
+def cmd_list(repo_path: str) -> None:
+    sessions = list_opencode_sessions(repo_path)
+    info(f"OpenCode sessions for {os.path.realpath(repo_path)}:")
+    for index, session in enumerate(sessions, 1):
+        info(f"{index:>3}. {session['sessionId']}  {session['date']}")
+        info(f"     {session['title']}")
+
+
+def pick_repo(assume_yes: bool) -> str:
+    projects = parse_project_map()
+    if projects:
+        info("Known projects (from the bridge AGENTS.md):")
+        for index, (name, repo_path) in enumerate(projects, 1):
+            info(f"  {index}. {name:<28} {repo_path}")
+        info(f"  {len(projects) + 1}. <enter another path>")
+        choice = ask_choice(f"project [1-{len(projects) + 1}]: ", len(projects) + 1)
+        if choice <= len(projects):
+            return projects[choice - 1][1]
+    raw = input("repo path: ").strip()
+    if not raw:
+        die("no repo path given")
+    return os.path.expanduser(raw)
+
+
+def pick_target_thread(store: dict, assume_yes: bool) -> dict:
+    entries = sorted(store["sessions"], key=lambda e: e.get("updatedAt", ""), reverse=True)
+    info("\nCurrent bridge threads (store, newest first):")
+    for index, entry in enumerate(entries, 1):
+        short_session = entry["sessionId"][:12]
+        info(f"  {index}. {entry['updatedAt']}  connector={entry['connector']}  "
+             f"sessionId={short_session}…")
+        info(f"     threadId={entry['threadId']}")
+        info(f"     cwd={entry['cwd']}")
+    info("\nhint: first send the bot `!oc <anything>` in the target Matrix room,")
+    info("then run this script again and pick the newest thread of that room.")
+    choice = ask_choice(f"target thread [1-{len(entries)}]: ", len(entries))
+    return entries[choice - 1]
+
+
+def pick_source_session(sessions: list[dict]) -> dict:
+    info("\nOpenCode sessions (newest first as reported by opencode):")
+    for index, session in enumerate(sessions, 1):
+        info(f"  {index:>3}. {session['sessionId']}  {session['date']}")
+        info(f"      {session['title']}")
+    choice = ask_choice(f"session to import [1-{len(sessions)}]: ", len(sessions))
+    return sessions[choice - 1]
+
+
+def cmd_import(assume_yes: bool, dry_run: bool, store_path: str) -> None:
+    store = load_store(store_path)
+
+    repo_path = pick_repo(assume_yes)
+    sessions = list_opencode_sessions(repo_path)
+    source = pick_source_session(sessions)
+    target = pick_target_thread(store, assume_yes)
+
+    new_cwd = canonical_workspace(target["threadId"])
+    info("\nPlanned change (entry is keyed by connector+threadId, other fields kept):")
+    info(f"  threadId:  {target['threadId']}")
+    info(f"  sessionId: {target['sessionId']}  ->  {source['sessionId']}")
+    info(f"  cwd:       {target['cwd']}")
+    info(f"        ->   {new_cwd}  (bridge per-thread workspace — required for resume)")
+    info(f"  repo (project context of the imported session): {os.path.realpath(repo_path)}")
+
+    if not os.path.isdir(new_cwd):
+        info("  warning: the thread workspace does not exist yet — the bridge will")
+        info("  create it on the next message; resume will then use this entry.")
+    if not verify_session_exists(source["sessionId"], repo_path):
+        info(f"  warning: session {source['sessionId']} was not found in "
+             f"`opencode session list` for {repo_path} — it may belong to another project.")
+
+    if dry_run:
+        info("\ndry-run: nothing written.")
+        return
+    if not ask_yes_no("apply this change?", False, assume_yes):
+        info("aborted — nothing written.")
+        return
+
+    backup_path = backup_store(store_path)
+    target["sessionId"] = source["sessionId"]
+    target["cwd"] = new_cwd
+    write_store(store_path, store)
+    info(f"\nstore updated: {store_path}")
+    info(f"backup: {backup_path}")
+
+    if ask_yes_no(f"restart {BRIDGE_UNIT} now? (required: the bridge keeps edited "
+                  "threads in memory until restart)", True, assume_yes):
+        result = subprocess.run(
+            ["systemctl", "--user", "restart", BRIDGE_UNIT],
+            capture_output=True, text=True,
+        )
+        if result.returncode != 0:
+            die(f"restart failed: {result.stderr.strip()}", 2)
+        info(f"restarted {BRIDGE_UNIT}")
+    else:
+        info(f"remember to restart later: systemctl --user restart {BRIDGE_UNIT}")
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    assume_yes = "--yes" in args
+    dry_run = "--dry-run" in args
+    store_path = DEFAULT_STORE
+    if "--store" in args:
+        index = args.index("--store")
+        if index + 1 >= len(args):
+            die("--store requires a path argument")
+        store_path = os.path.expanduser(args[index + 1])
+        del args[index:index + 2]
+    positional = [a for a in args if not a.startswith("--")]
+
+    if not positional:
+        print(__doc__)
+        raise SystemExit(1)
+
+    command = positional[0]
+    if command == "list" and len(positional) >= 2:
+        cmd_list(os.path.expanduser(positional[1]))
+    elif command == "import":
+        if os.geteuid() == 0:
+            die("do not run as root — the store and the bridge are user-level")
+        cmd_import(assume_yes, dry_run, store_path)
+    else:
+        die(f"unknown command: {' '.join(positional)}\nsee --help")
+
+
+if __name__ == "__main__":
+    main()
