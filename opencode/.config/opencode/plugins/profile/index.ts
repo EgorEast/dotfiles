@@ -41,6 +41,21 @@
  * stay project-relative (.opencode/profile-fallback.*), matching the
  * per-project agent frontmatter it rewrites, and it is mounted only after the
  * early-return guard above has decided this instance is the active one.
+ *
+ * ACP / headless coverage (no TUI to type /profile into):
+ * 6. session.created auto-apply — every NEW top-level session (no parentID,
+ *    so subagent sessions driven by the pins are excluded) gets the active
+ *    profile's primary via ctx.session.switchModel, once per session at
+ *    creation. Chat-bridge/ACP sessions therefore always start on the
+ *    profile's primary; a session's live model afterwards belongs entirely to
+ *    the user (TUI /models or in-session tool switches are never overwritten,
+ *    because the hook never fires again for that session).
+ * 7. "profile" tool — the same apply path as the /profile command, exposed as
+ *    a tool the AGENT can call (chat / "switch profile" requests from Matrix
+ *    or any headless client). One core function (applyProfileToSession)
+ *    backs both the command and the tool, so they cannot drift; the command
+ *    forwards the returned report as a synthetic message, the tool returns
+ *    it as the tool result.
  */
 
 import * as fs from "node:fs/promises"
@@ -147,12 +162,14 @@ async function pathExists(target: string): Promise<boolean> {
 }
 
 /**
- * Split SUBAGENT_IDS into agents with their own .opencode/agents/<id>.md
- * file (pinned by rewriting that file's frontmatter) vs. built-ins with none
- * (pinned via the ctx.agent.transform registry instead, further below).
- * Computed per-project at runtime rather than hardcoded, since this file
- * runs as a fallback for whichever project has no profile plugin of its
- * own, and different projects define different custom agents.
+ * Split SUBAGENT_IDS into agents pinned via frontmatter rewrite vs. the
+ * ctx.agent.transform registry. A subagent is "markdown-defined" when a
+ * <id>.md agent file exists — checked in the project's .opencode/agents
+ * first, then the global ~/.config/opencode/agents as fallback (a project
+ * file wins: opencode resolves project definitions over global ones, so the
+ * pin must land in the file that actually defines the effective agent).
+ * Everything with no .md anywhere stays a built-in and gets a registry pin.
+ * Computed per-project at runtime since projects define different agents.
  *
  * Rewriting frontmatter is load-bearing, not stylistic, for the first group:
  * opencode's markdown-agent loader re-applies each agent's frontmatter AFTER
@@ -160,21 +177,28 @@ async function pathExists(target: string): Promise<boolean> {
  * silently discarded the instant it's set — confirmed empirically on the
  * slovo-propovedi-mobile copy of this plugin (a canary written into the
  * transform survived on a built-in agent but was erased on every
- * markdown-defined one). The built-in group has no such loader pass to lose
- * the pin to, so the registry transform works fine for them — and hand-
- * writing a fresh .md file to move one onto the frontmatter mechanism
- * instead would mean reconstructing its full accumulated permission set
- * from scratch, risking silently loosening it. Not worth doing for an agent
- * that already pins correctly.
+ * markdown-defined one), and re-confirmed globally: a registry pin on a
+ * reviewer defined by ~/.config/opencode/agents/reviewer.md left the
+ * subagent on the session model instead of the pinned one. The built-in
+ * group has no such loader pass to lose the pin to, so the registry
+ * transform works fine for them — and hand-writing a fresh .md file to move
+ * one onto the frontmatter mechanism instead would mean reconstructing its
+ * full accumulated permission set from scratch, risking silently loosening
+ * it. Not worth doing for an agent that already pins correctly.
  */
 async function classifySubagents(
-  agentsDir: string
-): Promise<{ markdown: Set<string>; registry: Set<string> }> {
-  const markdown = new Set<string>()
+  projectAgentsDir: string,
+  globalAgentsDir: string
+): Promise<{ markdown: Map<string, string>; registry: Set<string> }> {
+  const markdown = new Map<string, string>()
   const registry = new Set<string>()
   for (const agentId of SUBAGENT_IDS) {
-    if (await pathExists(path.join(agentsDir, `${agentId}.md`))) {
-      markdown.add(agentId)
+    const projectFile = path.join(projectAgentsDir, `${agentId}.md`)
+    const globalFile = path.join(globalAgentsDir, `${agentId}.md`)
+    if (await pathExists(projectFile)) {
+      markdown.set(agentId, projectFile)
+    } else if (await pathExists(globalFile)) {
+      markdown.set(agentId, globalFile)
     } else {
       registry.add(agentId)
     }
@@ -183,12 +207,12 @@ async function classifySubagents(
 }
 
 /**
- * Write (or update) the top-level `model:` key in a subagent's own
- * .opencode/agents/<id>.md frontmatter, leaving everything else in the file
- * byte-for-byte untouched — description, permissions, and the whole prompt
- * body. The config schema accepts the same "provider/model[#variant]" string
- * used everywhere else here (@opencode/schema's ConfigAgent.Info.model
- * union), so formatRef's output can be written directly.
+ * Write (or update) the top-level `model:` key in a subagent's agent .md
+ * frontmatter, leaving everything else in the file byte-for-byte
+ * untouched — description, permissions, and the whole prompt body. The
+ * config schema accepts the same "provider/model[#variant]" string used
+ * everywhere else here (@opencode/schema's ConfigAgent.Info.model union),
+ * so formatRef's output can be written directly.
  *
  * Parses frontmatter by hand (not a YAML lib) since the shape here is known
  * and simple: a fixed set of top-level scalar keys plus one indented
@@ -197,8 +221,7 @@ async function classifySubagents(
  *
  * Returns false (no write) when the file already has the desired line.
  */
-async function writeAgentModelFrontmatter(agentsDir: string, agentId: string, modelRef: ModelRef): Promise<boolean> {
-  const filePath = path.join(agentsDir, `${agentId}.md`)
+async function writeAgentModelFrontmatter(filePath: string, modelRef: ModelRef): Promise<boolean> {
   const source = await fs.readFile(filePath, "utf8")
   const match = source.match(/^(---\r?\n)([\s\S]*?)(\r?\n---\r?\n)/)
   if (!match || match.index !== 0) {
@@ -230,16 +253,17 @@ async function writeAgentModelFrontmatter(agentsDir: string, agentId: string, mo
  * never throws.
  */
 async function applyMarkdownFrontmatterPins(
-  agentsDir: string,
+  markdownPaths: ReadonlyMap<string, string>,
   profile: ProfileData,
-  markdownIds: ReadonlySet<string>
+  markdownIds: Iterable<string>
 ): Promise<string[]> {
   const errors: string[] = []
   for (const agentId of markdownIds) {
     const modelRef = profile.agents[agentId]
-    if (!modelRef) continue
+    const filePath = markdownPaths.get(agentId)
+    if (!modelRef || !filePath) continue
     try {
-      await writeAgentModelFrontmatter(agentsDir, agentId, modelRef)
+      await writeAgentModelFrontmatter(filePath, modelRef)
     } catch (error) {
       errors.push(`${agentId}: ${error instanceof Error ? error.message : String(error)}`)
     }
@@ -270,13 +294,20 @@ export default Plugin.define({
     }
 
     const profilesDir = path.join(PLUGIN_DIR, "..", "..", "profiles")
-    const agentsDir = path.join(ctx.location.directory, ".opencode", "agents")
+    // Project-local agent definitions win; the global agents directory
+    // (~/.config/opencode/agents) is the fallback source of truth — same
+    // PLUGIN_DIR-relative resolution as profilesDir.
+    const projectAgentsDir = path.join(ctx.location.directory, ".opencode", "agents")
+    const globalAgentsDir = path.join(PLUGIN_DIR, "..", "..", "agents")
     const storedProfile = await ctx.storage.get(STORAGE_KEY)
     const warn = (message: string): void => {
       console.warn(`[profile] ${message}`)
     }
 
-    const { markdown: markdownSubagentIds, registry: registrySubagentIds } = await classifySubagents(agentsDir)
+    const { markdown: markdownSubagentIds, registry: registrySubagentIds } = await classifySubagents(
+      projectAgentsDir,
+      globalAgentsDir
+    )
 
     // Reserved for the /profile command; the agent registry transform reads it.
     let activeProfile: ProfileData | null = null
@@ -293,7 +324,7 @@ export default Plugin.define({
         // startup, not just on an explicit /profile switch — the .md files
         // are the durable pin, so a plain server restart (no /profile call)
         // must still leave a markdown-defined subagent on the right model.
-        const errors = await applyMarkdownFrontmatterPins(agentsDir, activeProfile, markdownSubagentIds)
+        const errors = await applyMarkdownFrontmatterPins(markdownSubagentIds, activeProfile, markdownSubagentIds)
         if (errors.length > 0) {
           warn(`profile "${storedProfile}": failed to sync agent frontmatter for ${errors.join(", ")}`)
         }
@@ -311,7 +342,7 @@ export default Plugin.define({
         activeProfile = await loadProfile(profilesDir, DEFAULT_PROFILE)
         activeProfileName = DEFAULT_PROFILE
         activeIsDefault = true
-        const errors = await applyMarkdownFrontmatterPins(agentsDir, activeProfile, markdownSubagentIds)
+        const errors = await applyMarkdownFrontmatterPins(markdownSubagentIds, activeProfile, markdownSubagentIds)
         if (errors.length > 0) {
           warn(`profile "${DEFAULT_PROFILE}" (default): failed to sync agent frontmatter for ${errors.join(", ")}`)
         }
@@ -329,10 +360,12 @@ export default Plugin.define({
     const failover = await installFailover(ctx, {
       directory: ctx.location.directory,
       getActiveProfile: () => activeProfile,
-      writeAgentModelFrontmatter: (agentId, modelRef) =>
-        writeAgentModelFrontmatter(agentsDir, agentId, modelRef),
+      writeAgentModelFrontmatter: (agentId, modelRef) => {
+        const filePath = markdownSubagentIds.get(agentId)
+        return filePath ? writeAgentModelFrontmatter(filePath, modelRef) : Promise.resolve(false)
+      },
       applyProfilePins: (profile) =>
-        applyMarkdownFrontmatterPins(agentsDir, profile, markdownSubagentIds),
+        applyMarkdownFrontmatterPins(markdownSubagentIds, profile, markdownSubagentIds),
       agentIds: PROFILE_AGENTS,
       markdownAgentIds: markdownSubagentIds,
       registryAgentIds: registrySubagentIds,
@@ -413,8 +446,14 @@ export default Plugin.define({
       return lines.join("\n")
     }
 
-    /** Shared by "/profile <name>" and each per-profile "/profile_<name>" command. */
-    const applyProfileToSession = async (sessionID: string, name: string): Promise<void> => {
+    /**
+     * Shared apply path for "/profile <name>", each "/profile_<name>" command
+     * and the "profile" tool: apply the profile to the given session and
+     * return the report text (error text on load failure — never throws).
+     * The caller decides how the text reaches the user: the command forwards
+     * it as a synthetic message, the tool returns it as the tool result.
+     */
+    const applyProfileToSession = async (sessionID: string, name: string): Promise<string> => {
       let profile: ProfileData
       try {
         profile = await loadProfile(profilesDir, name)
@@ -425,11 +464,7 @@ export default Plugin.define({
         } catch {
           valid = "(unavailable — profile directory unreadable)"
         }
-        await ctx.session.synthetic({
-          sessionID,
-          text: `❌ profile "${name}" could not be loaded: ${toMessage(error)} — valid profiles: ${valid}`,
-        })
-        return
+        return `❌ profile "${name}" could not be loaded: ${toMessage(error)} — valid profiles: ${valid}`
       }
 
       activeProfile = profile
@@ -438,10 +473,10 @@ export default Plugin.define({
       // (delete the state file, dispose pins, log reset) before re-applying.
       await failover.reset()
       await ctx.storage.set(STORAGE_KEY, name)
-      const frontmatterErrors = await applyMarkdownFrontmatterPins(agentsDir, profile, markdownSubagentIds)
+      const frontmatterErrors = await applyMarkdownFrontmatterPins(markdownSubagentIds, profile, markdownSubagentIds)
       await ctx.agent.reload()
       await ctx.session.switchModel({ sessionID, model: profile.primary })
-      await ctx.session.synthetic({ sessionID, text: buildSummaryMessage(name, frontmatterErrors) })
+      return buildSummaryMessage(name, frontmatterErrors)
     }
 
     // Snapshot at startup (not re-read per keystroke): command.transform's
@@ -477,7 +512,7 @@ export default Plugin.define({
             return
           }
 
-          await applyProfileToSession(sessionID, argument)
+          await ctx.session.synthetic({ sessionID, text: await applyProfileToSession(sessionID, argument) })
         },
       })
 
@@ -500,14 +535,76 @@ export default Plugin.define({
           name: `profile_${name}`,
           description: profileDescriptions.get(name) ?? `Switch to profile "${name}".`,
           async execute({ sessionID }) {
-            await applyProfileToSession(sessionID, name)
+            await ctx.session.synthetic({ sessionID, text: await applyProfileToSession(sessionID, name) })
           },
         })
       }
     })
 
-    // Failover cleanup (TTL timer, agent transforms, retry hook) is handed to
-    // the SDK so a hot-reload of this plugin never leaves stale hooks behind.
-    return failover.cleanup
+    // Headless/chat coverage: the "profile" tool exposes the same apply path
+    // to the AGENT (see the file header, point 7). It runs in the session the
+    // agent is serving, so switchModel targets that session — identical
+    // semantics to the command. The list case reuses buildListMessage so the
+    // tool output matches /profile's output verbatim.
+    await ctx.tool.transform((editor) => {
+      editor.add({
+        name: "profile",
+        description:
+          "Switch the model profile for this session. No arguments: list available profiles with the active one marked. With 'name': activate that profile — the session's primary model switches immediately and subagent pins are rewritten (persisted across restarts).",
+        input: {
+          type: "object",
+          properties: {
+            name: {
+              type: "string",
+              description: "Profile name (a file under ~/.config/opencode/profiles/<name>.json). Omit to list profiles.",
+            },
+          },
+          additionalProperties: false,
+        },
+        async execute(rawInput, toolCtx) {
+          const args = (rawInput ?? {}) as { name?: unknown }
+          const name = typeof args.name === "string" ? args.name.trim() : ""
+          if (!name) return { content: await buildListMessage() }
+          return { content: await applyProfileToSession(toolCtx.sessionID, name) }
+        },
+      })
+    })
+
+    // Auto-apply the active profile's primary to every NEW top-level session
+    // (file header, point 6). Fires exactly once per session — at creation —
+    // so a session's live model stays fully user-owned afterwards (TUI
+    // /models or in-session tool switches are never overwritten). Subagent
+    // sessions (parentID set) are skipped: their models come from the
+    // frontmatter/registry pins, not the primary.
+    const eventController = new AbortController()
+    void (async () => {
+      try {
+        for await (const event of ctx.event.subscribe({ signal: eventController.signal })) {
+          if (event.type !== "session.created") continue
+          const data = event.data
+          if (!data || typeof data.sessionID !== "string") continue
+          if (data.parentID) continue
+          if (!activeProfile) continue
+          try {
+            await ctx.session.switchModel({ sessionID: data.sessionID, model: activeProfile.primary })
+          } catch (error) {
+            warn(`could not apply primary ${formatRef(activeProfile.primary)} to new session: ${toMessage(error)}`)
+          }
+        }
+      } catch (error) {
+        // An aborted subscription is the hot-reload/restart path — not an error.
+        if (!eventController.signal.aborted) {
+          warn(`profile: event subscription ended: ${toMessage(error)}`)
+        }
+      }
+    })()
+
+    // Failover cleanup (TTL timer, agent transforms, retry hook) plus the
+    // event subscription are handed to the SDK so a hot-reload of this plugin
+    // never leaves stale hooks behind.
+    return async () => {
+      eventController.abort()
+      await failover.cleanup()
+    }
   },
 })
