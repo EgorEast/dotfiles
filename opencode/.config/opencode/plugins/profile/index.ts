@@ -254,14 +254,12 @@ async function writeAgentModelFrontmatter(filePath: string, modelRef: ModelRef):
  */
 async function applyMarkdownFrontmatterPins(
   markdownPaths: ReadonlyMap<string, string>,
-  profile: ProfileData,
-  markdownIds: Iterable<string>
+  profile: ProfileData
 ): Promise<string[]> {
   const errors: string[] = []
-  for (const agentId of markdownIds) {
+  for (const [agentId, filePath] of markdownPaths) {
     const modelRef = profile.agents[agentId]
-    const filePath = markdownPaths.get(agentId)
-    if (!modelRef || !filePath) continue
+    if (!modelRef) continue
     try {
       await writeAgentModelFrontmatter(filePath, modelRef)
     } catch (error) {
@@ -324,7 +322,7 @@ export default Plugin.define({
         // startup, not just on an explicit /profile switch — the .md files
         // are the durable pin, so a plain server restart (no /profile call)
         // must still leave a markdown-defined subagent on the right model.
-        const errors = await applyMarkdownFrontmatterPins(markdownSubagentIds, activeProfile, markdownSubagentIds)
+        const errors = await applyMarkdownFrontmatterPins(markdownSubagentIds, activeProfile)
         if (errors.length > 0) {
           warn(`profile "${storedProfile}": failed to sync agent frontmatter for ${errors.join(", ")}`)
         }
@@ -342,7 +340,7 @@ export default Plugin.define({
         activeProfile = await loadProfile(profilesDir, DEFAULT_PROFILE)
         activeProfileName = DEFAULT_PROFILE
         activeIsDefault = true
-        const errors = await applyMarkdownFrontmatterPins(markdownSubagentIds, activeProfile, markdownSubagentIds)
+        const errors = await applyMarkdownFrontmatterPins(markdownSubagentIds, activeProfile)
         if (errors.length > 0) {
           warn(`profile "${DEFAULT_PROFILE}" (default): failed to sync agent frontmatter for ${errors.join(", ")}`)
         }
@@ -365,7 +363,7 @@ export default Plugin.define({
         return filePath ? writeAgentModelFrontmatter(filePath, modelRef) : Promise.resolve(false)
       },
       applyProfilePins: (profile) =>
-        applyMarkdownFrontmatterPins(markdownSubagentIds, profile, markdownSubagentIds),
+        applyMarkdownFrontmatterPins(markdownSubagentIds, profile),
       agentIds: PROFILE_AGENTS,
       markdownAgentIds: markdownSubagentIds,
       registryAgentIds: registrySubagentIds,
@@ -473,7 +471,7 @@ export default Plugin.define({
       // (delete the state file, dispose pins, log reset) before re-applying.
       await failover.reset()
       await ctx.storage.set(STORAGE_KEY, name)
-      const frontmatterErrors = await applyMarkdownFrontmatterPins(markdownSubagentIds, profile, markdownSubagentIds)
+      const frontmatterErrors = await applyMarkdownFrontmatterPins(markdownSubagentIds, profile)
       await ctx.agent.reload()
       await ctx.session.switchModel({ sessionID, model: profile.primary })
       return buildSummaryMessage(name, frontmatterErrors)
