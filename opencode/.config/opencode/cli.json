@@ -4,18 +4,41 @@
     "name": "tokyonight"
   },
   "diffs": {
-    "wrap": "word"
+    "wrap": "word",
+    "view": "auto"
   },
   "session": {
-    "sidebar": "hide",
-    "scrollbar": false,
-    "thinking": "show"
+    "sidebar": "auto",
+    "scrollbar": true,
+    "thinking": "show",
+    "markdown": "rendered",
+    "submit_scroll": "bottom",
+    "grouping": "auto",
+    "verbosity": "low",
+    "image_preview": false,
+    "new_location": "launch",
+    "permissions": "prompt"
   },
   "animations": true,
   "tabs": {
-    "mode": "on",
+    "mode": "auto",
     "scope": "cwd",
     "layout": "horizontal",
     "indicators": "status"
+  },
+  "prompt": {
+    "paste": "compact",
+    "image_preview": true
+  },
+  "attention": {
+    "notifications": true,
+    "sound": true
+  },
+  "highlights": true,
+  "terminal": {
+    "title": true
+  },
+  "debug": {
+    "devtools": false
   }
 }
