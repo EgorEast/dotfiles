@@ -401,7 +401,6 @@ for_window [window_role="About"] floating enable
 # for_window [class="mpv"] floating enable, border none
 for_window [class="mpv"] floating enable, resize set 1000 1000
 for_window [class="Nm-connection-editor"] floating enable
-for_window [class="^obs$"] floating enable
 for_window [title="^(DevTools - |Developer Tools — ).*"] floating enable, move position center, resize set 1000 1000
 # for_window [class="v2rayN"] floating enable, resize set 900 600, move position center
 # for_window [title="v2rayN"] floating enable, resize set 900 600, move position center
