@@ -188,7 +188,6 @@
 - [libqalculate](https://github.com/Qalculate/libqalculate) - TUI calculator.
 - [libreoffice](https://wiki.archlinux.org/title/LibreOffice) – Powerful office suite that is fully compatible with 32/64-bit systems.
 - [obsidian](https://help.obsidian.md/) – Markdown-based note-taking app.
-- [onlyoffice](https://github.com/ONLYOFFICE/DesktopEditors) – Office suite with MS Office support.
 - [pandoc](https://github.com/jgm/pandoc) – Universal markup converter.
 - [tabiew](https://github.com/shshemi/tabiew) – TUI tabular data viewer.
 - [taskwarrior-tui](https://github.com/kdheepak/taskwarrior-tui) – Terminal user interface for taskwarrior.

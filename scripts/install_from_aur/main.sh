@@ -5,7 +5,6 @@ yay -S --noconfirm --needed \
 	blobdrop-git \
 	crow-translate \
 	fish-done \
-	onlyoffice-bin \
 	pantum-driver \
 	ttf-ms-fonts \
 	v2rayn-bin \
