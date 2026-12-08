@@ -1,7 +1,7 @@
 {
     "name": "Main",
     "DesktopAudioDevice1": {
-        "prev_ver": 553648129,
+        "prev_ver": 553648131,
         "name": "Звук раб. стола",
         "uuid": "66a17881-b280-448a-a5e0-d5fe6faf4f91",
         "id": "pulse_output_capture",
@@ -12,7 +12,7 @@
         "mixers": 255,
         "sync": 0,
         "flags": 0,
-        "volume": 1.0,
+        "volume": 0.6816775798797607,
         "balance": 0.5,
         "enabled": true,
         "muted": false,
@@ -35,7 +35,7 @@
         "private_settings": {}
     },
     "AuxAudioDevice1": {
-        "prev_ver": 553648129,
+        "prev_ver": 553648131,
         "name": "Микр/доп",
         "uuid": "cc379b49-0b6d-4a7f-a481-f1430b284879",
         "id": "pulse_input_capture",
@@ -46,7 +46,7 @@
         "mixers": 255,
         "sync": 0,
         "flags": 0,
-        "volume": 1.0,
+        "volume": 0.6543766856193542,
         "balance": 0.5,
         "enabled": true,
         "muted": false,
@@ -70,7 +70,7 @@
     },
     "sources": [
         {
-            "prev_ver": 553648129,
+            "prev_ver": 553648131,
             "name": "Main screen",
             "uuid": "45bb4ea6-43d7-4614-ade1-f8aecf592078",
             "id": "xshm_input_v2",
@@ -98,7 +98,7 @@
             "private_settings": {}
         },
         {
-            "prev_ver": 553648129,
+            "prev_ver": 553648131,
             "name": "Micro",
             "uuid": "fff00452-d975-4869-8165-1355d2af3895",
             "id": "pulse_input_capture",
@@ -109,7 +109,7 @@
             "mixers": 255,
             "sync": 0,
             "flags": 0,
-            "volume": 1.0,
+            "volume": 0.6146590113639832,
             "balance": 0.5,
             "enabled": true,
             "muted": false,
@@ -132,7 +132,7 @@
             "private_settings": {}
         },
         {
-            "prev_ver": 553648129,
+            "prev_ver": 553648131,
             "name": "Sound",
             "uuid": "50924270-f055-4299-a683-5d7fb27eb095",
             "id": "pulse_output_capture",
@@ -164,7 +164,7 @@
             "private_settings": {}
         },
         {
-            "prev_ver": 553648129,
+            "prev_ver": 553648131,
             "name": "Second screen",
             "uuid": "6d4bddd3-00b9-41be-b4c1-883f5fdc5d2b",
             "id": "xshm_input_v2",
@@ -191,36 +191,7 @@
             "private_settings": {}
         },
         {
-            "prev_ver": 553648129,
-            "name": "Устройство захвата видео V4L2",
-            "uuid": "63a4943c-97dc-489c-b04a-b2dda8366795",
-            "id": "v4l2_input",
-            "versioned_id": "v4l2_input",
-            "settings": {
-                "device_id": "/dev/video0",
-                "input": 0,
-                "pixelformat": 1196444237
-            },
-            "mixers": 0,
-            "sync": 0,
-            "flags": 0,
-            "volume": 1.0,
-            "balance": 0.5,
-            "enabled": true,
-            "muted": false,
-            "push-to-mute": false,
-            "push-to-mute-delay": 0,
-            "push-to-talk": false,
-            "push-to-talk-delay": 0,
-            "hotkeys": {},
-            "deinterlace_mode": 0,
-            "deinterlace_field_order": 0,
-            "monitoring_type": 0,
-            "monitoring_enabled": false,
-            "private_settings": {}
-        },
-        {
-            "prev_ver": 553648129,
+            "prev_ver": 553648131,
             "name": "Horisontal/Vertical two screens",
             "uuid": "aa20ffab-686c-4a53-8403-90836dab8ba4",
             "id": "scene",
@@ -251,11 +222,11 @@
                         "group_item_backup": false,
                         "pos": {
                             "x": 0.0,
-                            "y": 334.0
+                            "y": 0.0
                         },
                         "pos_rel": {
                             "x": -1.7777777910232544,
-                            "y": -0.38148146867752075
+                            "y": -1.0
                         },
                         "scale": {
                             "x": 0.6875,
@@ -423,12 +394,12 @@
                             "y": -1.0
                         },
                         "scale": {
-                            "x": 0.42222222685813904,
-                            "y": 0.4222656190395355
+                            "x": 0.29895833134651184,
+                            "y": 0.29907408356666565
                         },
                         "scale_rel": {
-                            "x": 0.42222222685813904,
-                            "y": 0.4222656190395355
+                            "x": 0.29895833134651184,
+                            "y": 0.29907408356666565
                         },
                         "bounds": {
                             "x": 0.0,
@@ -481,7 +452,7 @@
             "private_settings": {}
         },
         {
-            "prev_ver": 553648129,
+            "prev_ver": 553648131,
             "name": "Horisontal main sxreen",
             "uuid": "86a3a070-28c7-48eb-a261-f44a5583a105",
             "id": "scene",
@@ -548,7 +519,7 @@
                     {
                         "name": "Micro",
                         "source_uuid": "fff00452-d975-4869-8165-1355d2af3895",
-                        "visible": false,
+                        "visible": true,
                         "locked": false,
                         "rot": 0.0,
                         "scale_ref": {
@@ -603,7 +574,7 @@
                     {
                         "name": "Sound",
                         "source_uuid": "50924270-f055-4299-a683-5d7fb27eb095",
-                        "visible": false,
+                        "visible": true,
                         "locked": false,
                         "rot": 0.0,
                         "scale_ref": {
@@ -654,61 +625,6 @@
                             "duration": 0
                         },
                         "private_settings": {}
-                    },
-                    {
-                        "name": "Устройство захвата видео V4L2",
-                        "source_uuid": "63a4943c-97dc-489c-b04a-b2dda8366795",
-                        "visible": false,
-                        "locked": false,
-                        "rot": 0.0,
-                        "scale_ref": {
-                            "x": 1920.0,
-                            "y": 1080.0
-                        },
-                        "align": 5,
-                        "bounds_type": 0,
-                        "bounds_align": 0,
-                        "bounds_crop": false,
-                        "crop_left": 0,
-                        "crop_top": 0,
-                        "crop_right": 0,
-                        "crop_bottom": 0,
-                        "id": 6,
-                        "group_item_backup": false,
-                        "pos": {
-                            "x": 40.0,
-                            "y": 61.0
-                        },
-                        "pos_rel": {
-                            "x": -1.703703761100769,
-                            "y": -0.8870370388031006
-                        },
-                        "scale": {
-                            "x": 1.46875,
-                            "y": 1.4694443941116333
-                        },
-                        "scale_rel": {
-                            "x": 1.46875,
-                            "y": 1.4694443941116333
-                        },
-                        "bounds": {
-                            "x": 0.0,
-                            "y": 0.0
-                        },
-                        "bounds_rel": {
-                            "x": 0.0,
-                            "y": 0.0
-                        },
-                        "scale_filter": "disable",
-                        "blend_method": "default",
-                        "blend_type": "normal",
-                        "show_transition": {
-                            "duration": 300
-                        },
-                        "hide_transition": {
-                            "duration": 300
-                        },
-                        "private_settings": {}
                     }
                 ]
             },
@@ -730,9 +646,7 @@
                 "libobs.show_scene_item.4": [],
                 "libobs.hide_scene_item.4": [],
                 "libobs.show_scene_item.5": [],
-                "libobs.hide_scene_item.5": [],
-                "libobs.show_scene_item.6": [],
-                "libobs.hide_scene_item.6": []
+                "libobs.hide_scene_item.5": []
             },
             "deinterlace_mode": 0,
             "deinterlace_field_order": 0,
