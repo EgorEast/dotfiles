@@ -31,7 +31,7 @@ atac \
 	ls-fusion \
 	lynx \
 	mailcap \
-	mineapp-list \
+	mimeapp-list \
 	nwg-look \
 	opencode \
 	ovpn \

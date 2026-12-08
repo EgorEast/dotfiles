@@ -9,106 +9,106 @@ rm -rf ~/.config/mineapps.list
 "$SCRIPT_DIR/run_stow/main.sh"
 
 stow --adopt --restow \
-  autostart \
-  clipse \
-  docker \
-  gemini \
-  gtk \
-  i3 \
-  icons \
-  inputrc \
-  k9s \
-  lazydocker \
-  lnav \
-  mineapp-list \
-  nwg-look \
-  ovpn \
-  pavucontrol \
-  picom \
-  pipewire \
-  rofi \
-  rustdesk \
-  scooter \
-  ssh \
-  termscp \
-  termshark \
-  thunar \
-  user-dirs \
-  warpd \
-  wavemon \
-  wget \
-  xarchiver \
-  xfce-4 \
-  xinit \
-  xorg \
-  xsettingsd \
-  ya-disk \
-  -t ~
+	autostart \
+	clipse \
+	docker \
+	gemini \
+	gtk \
+	i3 \
+	icons \
+	inputrc \
+	k9s \
+	lazydocker \
+	lnav \
+	mimeapp-list \
+	nwg-look \
+	ovpn \
+	pavucontrol \
+	picom \
+	pipewire \
+	rofi \
+	rustdesk \
+	scooter \
+	ssh \
+	termscp \
+	termshark \
+	thunar \
+	user-dirs \
+	warpd \
+	wavemon \
+	wget \
+	xarchiver \
+	xfce-4 \
+	xinit \
+	xorg \
+	xsettingsd \
+	ya-disk \
+	-t ~
 
 echo ">>> Installing base packages..."
 
 "$SCRIPT_DIR/install_with_pacman/main.sh"
 
 sudo pacman -S --noconfirm --needed \
-  atac \
-  binsider \
-  bridge-utils \
-  brightnessctl \
-  cpufetch \
-  ctop \
-  ddcutil \
-  dive \
-  dnsmasq \
-  docker \
-  docker-compose \
-  duf \
-  dysk \
-  flawz \
-  gemini-cli \
-  github-cli \
-  glim \
-  gparted \
-  gpg-tui \
-  gping \
-  gsimplecal \
-  gufw \
-  inotify-tools \
-  iptables-nft \
-  jq \
-  jwt-ui \
-  k9s \
-  kmon \
-  lazydocker \
-  libqalculate \
-  libsecret \
-  lnav \
-  lshw \
-  mirro-rs \
-  netscanner \
-  openapi-tui \
-  openbsd-netcat \
-  oryx \
-  picom \
-  playerctl \
-  pyalpm \
-  python-pipx \
-  rainfrog \
-  rofi-calc \
-  rofi-emoji \
-  serie \
-  soft-serve \
-  systemctl-tui \
-  systeroid \
-  television \
-  termscp \
-  termshark \
-  tor \
-  torsocks \
-  tracexec \
-  trippy \
-  vde2 \
-  wavemon \
-  xorg-xprop
+	atac \
+	binsider \
+	bridge-utils \
+	brightnessctl \
+	cpufetch \
+	ctop \
+	ddcutil \
+	dive \
+	dnsmasq \
+	docker \
+	docker-compose \
+	duf \
+	dysk \
+	flawz \
+	gemini-cli \
+	github-cli \
+	glim \
+	gparted \
+	gpg-tui \
+	gping \
+	gsimplecal \
+	gufw \
+	inotify-tools \
+	iptables-nft \
+	jq \
+	jwt-ui \
+	k9s \
+	kmon \
+	lazydocker \
+	libqalculate \
+	libsecret \
+	lnav \
+	lshw \
+	mirro-rs \
+	netscanner \
+	openapi-tui \
+	openbsd-netcat \
+	oryx \
+	picom \
+	playerctl \
+	pyalpm \
+	python-pipx \
+	rainfrog \
+	rofi-calc \
+	rofi-emoji \
+	serie \
+	soft-serve \
+	systemctl-tui \
+	systeroid \
+	television \
+	termscp \
+	termshark \
+	tor \
+	torsocks \
+	tracexec \
+	trippy \
+	vde2 \
+	wavemon \
+	xorg-xprop
 
 sudo pacman -S --needed rustup
 
@@ -117,19 +117,19 @@ echo ">>> Installing AUR packages (via yay)..."
 "$SCRIPT_DIR/install_from_aur/main.sh"
 
 yay -S --noconfirm --needed \
-  clipse \
-  mmtui-bin \
-  rmtrash \
-  rofi-bluetooth-git \
-  rofi-greenclip \
-  rustdesk-bin \
-  rustnet \
-  s-tui-git \
-  scooter \
-  warpd \
-  wifitui-bin \
-  xautolock \
-  xkblayout-state-git
+	clipse \
+	mmtui-bin \
+	rmtrash \
+	rofi-bluetooth-git \
+	rofi-greenclip \
+	rustdesk-bin \
+	rustnet \
+	s-tui-git \
+	scooter \
+	warpd \
+	wifitui-bin \
+	xautolock \
+	xkblayout-state-git
 
 echo ">>> Installing global npm packages..."
 "$SCRIPT_DIR/install_from_npm/main.sh"
