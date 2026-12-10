@@ -142,6 +142,9 @@
       // `opencode mcp auth figma` sign-in once per machine; tools stay
       // unavailable until then.
       "figma": { "type": "remote", "url": "https://mcp.figma.com/mcp" },
+      // Personal Figma account (separate OAuth; corporate designs are only
+      // accessible from the `figma` server). Sign in via /mcps → figma2.
+      "figma2": { "type": "remote", "url": "https://mcp.figma.com/mcp" },
       // MCP twin of the browser plugin above — same bridge (port+token are
       // shared via ~/.local/state/opencode-browser/bridge.json, so no
       // OCB_TOKEN here). `ocb_*` tool names dodge the host's `browser_*`
