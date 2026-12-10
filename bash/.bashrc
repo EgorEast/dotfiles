@@ -33,6 +33,14 @@ export EDITOR=nvim
 export VISUAL=nvim
 export PATH="$HOME/.cargo/bin:$PATH"
 export PATH=~/.npm-global/bin:$PATH
+
+# Jira PAT for the OpenCode `atlassian` MCP server (mcp-atlassian). The token
+# lives OUTSIDE the dotfiles repo in a local file (chmod 600):
+#   echo "<token>" > ~/.config/jira/token && chmod 600 ~/.config/jira/token
+if [ -f "$HOME/.config/jira/token" ]; then
+  export JIRA_PERSONAL_TOKEN="$(cat "$HOME/.config/jira/token")"
+fi
+
 # options
 PS1='\n\w\n\$ '
 set -o noclobber

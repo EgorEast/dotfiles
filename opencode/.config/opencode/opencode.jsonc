@@ -118,7 +118,27 @@
     { "action": "figma_update_generative_plugin", "resource": "*", "effect": "deny" },
     { "action": "figma2_update_generative_plugin", "resource": "*", "effect": "deny" },
     { "action": "figma_weave_*", "resource": "*", "effect": "deny" },
-    { "action": "figma2_weave_*", "resource": "*", "effect": "deny" }
+    { "action": "figma2_weave_*", "resource": "*", "effect": "deny" },
+    // Jira MCP (`atlassian` server): read tools allowed without prompts,
+    // everything else (create/update/transition/comment/etc.) requires
+    // explicit approval — the broad ask rule below covers all writes.
+    { "action": "atlassian_jira_*", "resource": "*", "effect": "ask" },
+    { "action": "atlassian_jira_get_issue", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_search", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_get_project_issues", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_batch_get_changelogs", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_search_fields", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_get_field_options", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_get_transitions", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_get_project_issue_types", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_get_create_fields", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_get_project_versions", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_get_project_components", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_get_all_projects", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_search_projects", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_get_project_fields", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_get_user_profile", "resource": "*", "effect": "allow" },
+    { "action": "atlassian_jira_search_assignable_users", "resource": "*", "effect": "allow" },
   ],
   "provider": {
     // "anthropic": {
@@ -190,6 +210,21 @@
       "ocb": {
         "type": "local",
         "command": ["npx", "-y", "@vymalo/opencode-browser-mcp"],
+      },
+      // Jira (self-hosted, https://pm.exarh.ru) via sooperset/mcp-atlassian over
+      // uvx stdio. Auth: Personal Access Token from the Jira profile page, read
+      // from the process environment — export JIRA_PERSONAL_TOKEN in the shell
+      // rc and `opencode service restart` (the service inherits env at startup).
+      // Core toolsets + projects/users metadata for issue creation; Confluence
+      // is disabled automatically (no CONFLUENCE_URL).
+      "atlassian": {
+        "type": "local",
+        "command": ["uvx", "mcp-atlassian"],
+        "environment": {
+          "JIRA_URL": "https://pm.exarh.ru",
+          "JIRA_PERSONAL_TOKEN": "{env:JIRA_PERSONAL_TOKEN}",
+          "TOOLSETS": "default,jira_projects,jira_users",
+        },
       },
     },
   },

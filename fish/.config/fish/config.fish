@@ -45,6 +45,13 @@ fish_add_path $ANDROID_HOME/platform-tools $ANDROID_HOME/emulator $ANDROID_HOME/
 
 set -x JAVA_HOME /usr/lib/jvm/java-17-openjdk
 
+# Jira PAT for the OpenCode `atlassian` MCP server (mcp-atlassian). The token
+# lives OUTSIDE the dotfiles repo in a gitignored local file (chmod 600):
+#   echo "<token>" > ~/.config/jira/token && chmod 600 ~/.config/jira/token
+if test -f ~/.config/jira/token
+    set -gx JIRA_PERSONAL_TOKEN (cat ~/.config/jira/token)
+end
+
 set -gx ATAC_KEY_BINDINGS ~/.config/atac/vim_key_bindings.toml
 
 set -x LIBVIRT_DEFAULT_URI qemu:///system
