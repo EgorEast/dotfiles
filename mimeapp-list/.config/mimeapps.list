@@ -2,7 +2,7 @@
 application/json=firefox.desktop;chromium.desktop;
 application/msexcel=libreoffice.desktop;
 application/msword=libreoffice.desktop;
-application/pdf=firefox.desktop;chromium.desktop;
+application/pdf=libreoffice.desktop;firefox.desktop;chromium.desktop;
 application/rdf+xml=firefox.desktop;chromium.desktop;
 application/rss+xml=firefox.desktop;chromium.desktop;
 application/rtf=libreoffice.desktop;
