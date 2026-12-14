@@ -192,6 +192,15 @@
   // `permissions` here for webfetch / context7_* / gh_grep_*. Globally these
   // tools are available to agents by default — that was the whole point of
   // moving MCP to the global config. The mobile repo stays deny-first.
+  //
+  // Policy: only context7 and gh_grep are enabled globally (they are
+  // dependency-free lookups every project may use). Heavyweight servers
+  // (figma/figma2, ocb browser bridge, atlassian Jira) stay disabled here and
+  // are enabled per project by redeclaring the full server object (disabled
+  // omitted) in that project's opencode.jsonc — a project config with the same
+  // server name replaces the global object entirely, so repeat every field
+  // (command/environment or url/headers). /mcps toggling does not persist for
+  // disabled servers; per-project config is the reliable way to enable.
   "mcp": {
     "servers": {
       "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" },
@@ -199,10 +208,10 @@
       // Figma remote MCP (design/file access). Requires an interactive
       // `opencode mcp auth figma` sign-in once per machine; tools stay
       // unavailable until then.
-      "figma": { "type": "remote", "url": "https://mcp.figma.com/mcp" },
+      "figma": { "type": "remote", "url": "https://mcp.figma.com/mcp", "disabled": true },
       // Personal Figma account (separate OAuth; corporate designs are only
       // accessible from the `figma` server). Sign in via /mcps → figma2.
-      "figma2": { "type": "remote", "url": "https://mcp.figma.com/mcp" },
+      "figma2": { "type": "remote", "url": "https://mcp.figma.com/mcp", "disabled": true },
       // MCP twin of the browser plugin above — same bridge (port+token are
       // shared via ~/.local/state/opencode-browser/bridge.json, so no
       // OCB_TOKEN here). `ocb_*` tool names dodge the host's `browser_*`
@@ -210,6 +219,7 @@
       "ocb": {
         "type": "local",
         "command": ["npx", "-y", "@vymalo/opencode-browser-mcp"],
+        "disabled": true,
       },
       // Jira (self-hosted, https://pm.exarh.ru) via sooperset/mcp-atlassian over
       // uvx stdio. Auth: Personal Access Token from the Jira profile page, read
@@ -225,6 +235,7 @@
           "JIRA_PERSONAL_TOKEN": "{env:JIRA_PERSONAL_TOKEN}",
           "TOOLSETS": "default,jira_projects,jira_users",
         },
+        "disabled": true,
       },
     },
   },
