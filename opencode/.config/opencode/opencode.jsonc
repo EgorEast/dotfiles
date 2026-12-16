@@ -38,6 +38,10 @@
   // runtime state written by the profile/failover plugins; global agents stay
   // model-agnostic). A project's own .opencode/ overrides these global copies.
   "agents": {
+    // built-in general disabled by owner's decision (2026-12-16): shell-running
+    // agents are coder and the project agents only — general was used as a
+    // catch-all; keep the explicit set instead.
+    "general": { "disabled": true },
     "plan": {
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "deny" },
