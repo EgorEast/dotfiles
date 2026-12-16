@@ -363,7 +363,7 @@ assign [class="firefox"] $ws2
 assign [class="Obsidian"] $ws3
 assign [class="Thunar"] $ws4
 assign [class="Anydesk" window_type="normal"] $ws5
-assign [class="Rudesktop" window_type="normal"] $ws5
+assign [class="rudesktop" window_type="normal"] $ws5
 assign [class="Rustdesk" window_type="normal"] $ws5
 assign [class="Element"] $ws6
 assign [class="gajim"] $ws6
@@ -373,7 +373,7 @@ assign [class="crow-translate"] $ws7
 for_window [class=Anydesk] focus
 for_window [class=firefox] focus
 for_window [class=KeePassXC] focus
-for_window [class=Rudesktop] focus
+for_window [class=rudesktop] focus
 for_window [class=Rustdesk] focus
 for_window [class=Element] focus
 for_window [class=Thunar] focus
