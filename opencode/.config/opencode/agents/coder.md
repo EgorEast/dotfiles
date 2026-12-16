@@ -33,6 +33,15 @@ permissions:
   - action: figma2_get_*
     resource: '*'
     effect: allow
+  - action: atlassian_jira_get_*
+    resource: '*'
+    effect: allow
+  - action: atlassian_jira_search*
+    resource: '*'
+    effect: allow
+  - action: atlassian_jira_*
+    resource: '*'
+    effect: allow
 ---
 
 # Coder Agent
