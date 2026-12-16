@@ -96,6 +96,12 @@ Source of truth дизайна — проект `slovo-propovedi-mobile`, его
   deny-first правил мобильного репо для `webfetch` / `context7_*` / `gh_grep_*` —
   здесь эти инструменты доступны агентам по умолчанию (в этом и был смысл
   выноса MCP в глобальный конфиг). Мобильный репо остаётся deny-first.
+- **Deny-first скоупинг тяжёлых MCP:** глобальные denies `ocb_*` / `figma*_*` /
+  `atlassian_*` в `opencode.jsonc` + точечные allow в frontmatter агентов
+  (`ocb_*` → coder/researcher, `figma*_get_*` → coder, Jira-get/search →
+  researcher). Тулы этих серверов не попадают в контекст остальных агентов;
+  сами процессы серверов это не останавливает — оне по-прежнему `disabled`
+  глобально и включаются per-project.
 - **Оговорка про bash-примеры:** в промптах агентов команды верификации
   заточены под yarn-инфраструктуру мобильного репо (`yarn lint`, `yarn
   check:types`, `yarn test` и т.п.). В других проектах подставляйте свои

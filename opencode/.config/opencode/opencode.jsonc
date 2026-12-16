@@ -1,5 +1,6 @@
 {
   "$schema": "https://opencode.ai/config.json",
+  "instructions": ["AGENTS.local.md"],
   "plugins": [
     // "@mohak34/opencode-notifier",
     "@plannotator/opencode@latest",
@@ -139,6 +140,20 @@
     { "action": "atlassian_jira_get_project_fields", "resource": "*", "effect": "allow" },
     { "action": "atlassian_jira_get_user_profile", "resource": "*", "effect": "allow" },
     { "action": "atlassian_jira_search_assignable_users", "resource": "*", "effect": "allow" },
+    // Deny-first scoping of heavyweight MCP servers (added 2026-12-16):
+    // these servers are globally `disabled` (see mcp.servers) and are enabled
+    // per project by redeclaring them. In projects where they ARE enabled,
+    // only the agents listed below see their tools — agent-level `allow`
+    // rules in ~/.config/opencode/agents/*.md refine these denies
+    // (agent rules apply after global ones; last match wins):
+    //   ocb_*          → coder, researcher
+    //   figma/figma2   → coder (read-only: figma*_get_*)
+    //   atlassian_jira_* → researcher (read-only: get_*/search*)
+    // Everyone else (build, plan, general, reviewer, scribe) gets nothing.
+    { "action": "ocb_*", "resource": "*", "effect": "deny" },
+    { "action": "figma_*", "resource": "*", "effect": "deny" },
+    { "action": "figma2_*", "resource": "*", "effect": "deny" },
+    { "action": "atlassian_*", "resource": "*", "effect": "deny" },
   ],
   "provider": {
     // "anthropic": {
@@ -200,7 +215,11 @@
   // omitted) in that project's opencode.jsonc — a project config with the same
   // server name replaces the global object entirely, so repeat every field
   // (command/environment or url/headers). /mcps toggling does not persist for
-  // disabled servers; per-project config is the reliable way to enable.
+  // disabled servers; per-project config is the reliable way to enable. Their
+  // tools are additionally deny-first scoped per agent via global permissions
+  // + per-agent allow rules in agents/*.md (ocb → coder/researcher, figma
+  // reads → coder, Jira reads → researcher), so even where a server is
+  // enabled only those agents pay the tool-catalog token cost.
   "mcp": {
     "servers": {
       "context7": { "type": "remote", "url": "https://mcp.context7.com/mcp" },
