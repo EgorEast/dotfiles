@@ -32,7 +32,9 @@
   },
   "attention": {
     "notifications": true,
-    "sound": true
+    "sound": true,
+    "volume": 1,
+    "sound_pack": "opencode.default"
   },
   "highlights": true,
   "terminal": {
